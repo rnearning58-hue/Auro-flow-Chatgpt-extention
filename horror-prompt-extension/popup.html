@@ -73,6 +73,14 @@
       <div class="page-topbar">
         <button id="btn-back-from-list" class="btn-back">&#8592; Back</button>
         <span class="topbar-title">📂 Saved Projects</span>
+        <button id="btn-import-project" class="btn-import-toggle">📥 Import</button>
+      </div>
+      <div id="import-panel" class="import-panel" style="display:none">
+        <textarea id="import-textarea" class="import-textarea" placeholder="Exported JSON এখানে paste করুন..."></textarea>
+        <div class="import-btn-row">
+          <button id="btn-import-confirm" class="btn-import-confirm">✔ Import করুন</button>
+          <button id="btn-import-cancel" class="btn-import-cancel">✕ বাতিল</button>
+        </div>
       </div>
       <div id="saved-projects-list"></div>
       <div id="no-saved" class="no-saved" style="display:none">
@@ -90,6 +98,7 @@
           <div id="detail-title" class="topbar-title-sm"></div>
           <div id="detail-scene-count" class="topbar-subtitle"></div>
         </div>
+        <button id="btn-export-project" class="btn-export-project">📋 Export</button>
       </div>
       <div id="scene-cards-list"></div>
     </div>
@@ -182,6 +191,11 @@
               <label class="radio-opt">
                 <input type="radio" name="vid-type" value="both"> 📸🎬 Both
               </label>
+            </div>
+            <div class="scene-filter-row">
+              <span class="type-lbl">🎯 Scene:</span>
+              <input type="text" id="vid-scene-filter" class="scene-filter-inp" placeholder="সব / 1,3,5 / 2-4">
+              <button id="btn-vid-filter-apply" class="btn-filter-apply">Load</button>
             </div>
           </div>
         </div>

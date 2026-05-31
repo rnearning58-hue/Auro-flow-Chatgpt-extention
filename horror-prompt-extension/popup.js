@@ -45,6 +45,7 @@ Each output MUST be inside separate fenced code blocks:
 Note: All visible humans MUST look Indian. All visible people are adults over 18 years old.`;
 
 let pollInterval = null;
+let _currentDetailProject = null;
 
 // ── Audio state ─────────────────────────────────────────────────────────────
 let _startAudioEl = null;
@@ -91,6 +92,52 @@ function setupEventListeners() {
   document.getElementById('btn-settings').addEventListener('click', () => showPage('page-settings'));
   document.getElementById('btn-back-from-settings').addEventListener('click', () => showPage('page-setup'));
   document.getElementById('scenes-text').addEventListener('input', updateSceneCount);
+
+  // ── Export ──────────────────────────────────────────────────────────────────
+  document.getElementById('btn-export-project').addEventListener('click', () => {
+    if (!_currentDetailProject) return;
+    const json = JSON.stringify(_currentDetailProject, null, 2);
+    navigator.clipboard.writeText(json).then(() => {
+      const btn = document.getElementById('btn-export-project');
+      btn.textContent = '✅ Copied!';
+      setTimeout(() => { btn.textContent = '📋 Export'; }, 2000);
+    }).catch(() => {
+      const ta = document.createElement('textarea');
+      ta.value = json; document.body.appendChild(ta); ta.select();
+      document.execCommand('copy'); document.body.removeChild(ta);
+      const btn = document.getElementById('btn-export-project');
+      btn.textContent = '✅ Copied!';
+      setTimeout(() => { btn.textContent = '📋 Export'; }, 2000);
+    });
+  });
+
+  // ── Import ──────────────────────────────────────────────────────────────────
+  document.getElementById('btn-import-project').addEventListener('click', () => {
+    const panel = document.getElementById('import-panel');
+    panel.style.display = panel.style.display === 'none' ? 'block' : 'none';
+    if (panel.style.display === 'block') document.getElementById('import-textarea').focus();
+  });
+  document.getElementById('btn-import-cancel').addEventListener('click', () => {
+    document.getElementById('import-panel').style.display = 'none';
+    document.getElementById('import-textarea').value = '';
+  });
+  document.getElementById('btn-import-confirm').addEventListener('click', async () => {
+    const raw = document.getElementById('import-textarea').value.trim();
+    if (!raw) { alert('কিছু paste করুন!'); return; }
+    let project;
+    try { project = JSON.parse(raw); } catch (_) { alert('❌ Invalid data! সঠিক JSON paste করুন।'); return; }
+    if (!project.title || !Array.isArray(project.scenes)) { alert('❌ Invalid project format!'); return; }
+    project.id = Date.now().toString();
+    const data = await chrome.storage.local.get('savedProjects');
+    const saved = data.savedProjects || [];
+    saved.unshift(project);
+    await chrome.storage.local.set({ savedProjects: saved });
+    document.getElementById('import-panel').style.display = 'none';
+    document.getElementById('import-textarea').value = '';
+    renderSavedList(saved);
+    document.getElementById('no-saved').style.display = 'none';
+  });
+
   setupFlowListeners();
 }
 
@@ -476,6 +523,7 @@ function renderSavedList(projects) {
 }
 
 function renderProjectDetail(project) {
+  _currentDetailProject = project;
   document.getElementById('detail-title').textContent = project.title;
   document.getElementById('detail-scene-count').textContent = `${project.sceneCount}টি সিন \u2022 ${project.date}`;
   const list = document.getElementById('scene-cards-list');
@@ -614,6 +662,12 @@ function setupFlowListeners() {
       if (id) loadVidPromptsFromProject(id);
       debouncedFlowSave();
     });
+  });
+
+  document.getElementById('btn-vid-filter-apply').addEventListener('click', () => {
+    const id = document.getElementById('vid-project-sel').value;
+    if (id) loadVidPromptsFromProject(id);
+    else alert('আগে একটি Project সিলেক্ট করুন।');
   });
 
   document.getElementById('img-delay').addEventListener('change', debouncedFlowSave);
@@ -1106,6 +1160,26 @@ async function loadImgPromptsFromProject(projectId) {
   debouncedFlowSave();
 }
 
+function parseSceneFilter(filterStr, totalScenes) {
+  const s = (filterStr || '').trim().toLowerCase();
+  if (!s || s === 'all' || s === 'সব' || s === 'সব') return null;
+  const indices = new Set();
+  const parts = s.split(',');
+  for (const part of parts) {
+    const range = part.trim().match(/^(\d+)\s*-\s*(\d+)$/);
+    if (range) {
+      const from = parseInt(range[1]), to = parseInt(range[2]);
+      for (let i = Math.min(from, to); i <= Math.max(from, to); i++) {
+        if (i >= 1 && i <= totalScenes) indices.add(i - 1);
+      }
+    } else {
+      const n = parseInt(part.trim());
+      if (!isNaN(n) && n >= 1 && n <= totalScenes) indices.add(n - 1);
+    }
+  }
+  return indices.size > 0 ? [...indices].sort((a, b) => a - b) : null;
+}
+
 async function loadVidPromptsFromProject(projectId) {
   const data = await chrome.storage.local.get('savedProjects');
   const project = (data.savedProjects || []).find(p => p.id === projectId);
@@ -1113,13 +1187,16 @@ async function loadVidPromptsFromProject(projectId) {
   Object.keys(flowVidImgData).forEach(k => delete flowVidImgData[k]);
   document.getElementById('vid-prompt-list').innerHTML = '';
   const type = document.querySelector('input[name="vid-type"]:checked')?.value || 'video';
+  const filterStr = document.getElementById('vid-scene-filter')?.value || '';
+  const indices = parseSceneFilter(filterStr, project.scenes.length);
+  const scenes = indices ? indices.map(i => project.scenes[i]) : project.scenes;
   if (type === 'both') {
-    project.scenes.forEach(s => {
+    scenes.forEach(s => {
       const combined = [s.imagePrompt || '', s.videoPrompt || ''].filter(Boolean).join('\n\n');
       vidAddItem(true, combined);
     });
   } else {
-    project.scenes.forEach(s => vidAddItem(true, s.videoPrompt || ''));
+    scenes.forEach(s => vidAddItem(true, s.videoPrompt || ''));
   }
   debouncedFlowSave();
 }
